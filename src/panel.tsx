@@ -132,7 +132,9 @@ const descriptionOpen = atom(false)
 /** The Start waiting for confirmation; persisted like the open item. */
 const confirming = atom<ItemRef | null>('plane.confirm', null, { persist: 'plugin' })
 const confirmation = atom<Loaded | null>(null)
-const projectId = atom<string | null>(null)
+const projectChoices = atom<Record<string, string>>('plane.projectChoices', {}, { persist: 'plugin' })
+// A ticket without a Plane project ID can still start, but its choice belongs only to this form.
+const temporaryProject = atom<string | null>(null)
 const agent = atom('plane.agent', '', { persist: 'plugin' })
 const prompt = atom('')
 const startError = atom<string | null>(null)
@@ -187,7 +189,6 @@ async function loadPickers(): Promise<void> {
     settings.get('defaultAgent')
   ])
   set(projects, list.projects)
-  if (!list.projects.some((project) => project.id === read(projectId))) set(projectId, list.projects[0]?.id ?? null)
   const offered = [...installed.agents, { value: 'none', label: 'Terminal only' }]
   set(agents, offered)
   // The remembered agent if offered, else the defaultAgent setting if offered, else the first.
@@ -224,6 +225,7 @@ async function loadConnected(): Promise<void> {
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on('connection.changed', (next) => {
+      if (!next.connected) set(projectChoices, {})
       set(status, next)
       // What is shown belongs to the old connection: drop it, and load the new one's (the open detail
       // and its history included).
@@ -305,6 +307,7 @@ async function connect(): Promise<void> {
 
 async function disconnect(): Promise<void> {
   set(status, await plugin.request('connection.disconnect'))
+  set(projectChoices, {})
   set(items, null)
   set(starts, {})
   set(hidden, [])
@@ -370,6 +373,7 @@ function followFocus(key: string | null): void {
 async function askStart(ref: ItemRef): Promise<void> {
   // A Start confirmation supersedes a pending lookup, as an Open does.
   lookupAsk++
+  set(temporaryProject, null)
   set(confirming, refOf(ref))
   set(confirmation, { ...refOf(ref), item: null, error: null })
   set(startError, null)
@@ -385,8 +389,7 @@ async function askStart(ref: ItemRef): Promise<void> {
   if (loaded.item) set(prompt, buildPrompt(loaded.item, typeof template === 'string' ? template : ''))
 }
 
-async function confirmStart(key: string, name: string): Promise<void> {
-  const project = (read(projects) ?? []).find((entry) => entry.id === read(projectId))
+async function confirmStart(key: string, name: string, project: OrcaProject | undefined): Promise<void> {
   if (!project) return
   set(startError, null)
   const chosen = read(agent)
@@ -478,7 +481,7 @@ function ConnectView() {
 }
 
 /** The Project and Agent of a Start. */
-function Pickers() {
+function Pickers({ choiceKey, project }: { choiceKey: string | null; project?: OrcaProject }) {
   const list = read(projects)
   return (
     <Stack gap="sm">
@@ -489,9 +492,13 @@ function Pickers() {
       ) : (
         <Select
           label="Project"
-          value={read(projectId) ?? undefined}
+          value={project?.id ?? ''}
+          placeholder="Choose a Git project"
           options={(list ?? []).map((project) => ({ value: project.id, label: project.name }))}
-          onChange={(value) => set(projectId, value)}
+          onChange={(value) => {
+            if (choiceKey) update(projectChoices, (choices) => ({ ...choices, [choiceKey]: value }))
+            else set(temporaryProject, value)
+          }}
         />
       )}
       <Select label="Agent" value={read(agent)} options={read(agents)} onChange={(value) => set(agent, value)} />
@@ -565,7 +572,14 @@ function ReadinessHints({ description }: { description: string }) {
 }
 
 function Confirmation({ current }: { current: Loaded }) {
-  const project = (read(projects) ?? []).find((entry) => entry.id === read(projectId))
+  const connection = read(status)
+  const planeProject = current.item?.projectId || current.projectId
+  const choiceKey = connection?.connected && planeProject
+    ? JSON.stringify([connection.server, connection.slug, planeProject])
+    : null
+  const saved = choiceKey ? read(projectChoices)[choiceKey] : read(temporaryProject)
+  const list = read(projects) ?? []
+  const project = saved ? list.find((entry) => entry.id === saved) : list.length === 1 ? list[0] : undefined
   const error = read(startError)
   // Shown and sent as one value, so the workspace and branch are the ones the confirmation names.
   const name = current.item ? workspaceName(current.item.key, current.item.title) : ''
@@ -574,7 +588,7 @@ function Confirmation({ current }: { current: Loaded }) {
       <Stack gap="sm">
         {current.error ? <Callout tone="danger">{current.error}</Callout> : null}
         {!current.item && !current.error ? <Skeleton lines={3} label={`Loading ${current.key}`} /> : null}
-        <Pickers />
+        {current.item ? <Pickers choiceKey={choiceKey} project={project} /> : null}
         {current.item ? (
           <Stack gap="sm">
             <Text size="sm">{`Workspace ${name}`}</Text>
@@ -585,7 +599,7 @@ function Confirmation({ current }: { current: Loaded }) {
         ) : null}
         {error ? <Callout tone="danger">{error}</Callout> : null}
         <Row gap="xs">
-          <Button tone="accent" icon="play" disabled={!current.item || !project} onPress={() => confirmStart(current.key, name)}>
+          <Button tone="accent" icon="play" disabled={!current.item || !project} onPress={() => confirmStart(current.key, name, project)}>
             Confirm
           </Button>
           <Button variant="ghost" onPress={cancelStart}>

@@ -496,6 +496,70 @@ test('Start on a row asks for the project, an installed agent and the editable p
   await view.unmount()
 })
 
+const repos = [{ id: 'p1', name: 'first', hostId: 'local' }, { id: 'p2', name: 'second', hostId: 'remote' }]
+const picker = { label: 'Project' }
+
+test('Start remembers each Plane project across reloads and uses the selected host from detail', async () => {
+  const started: { orcaProjectId: string; hostId: string }[] = []
+  const host = connectedHost({
+    'items.list': twoProjects(),
+    'orca.projects': { projects: repos },
+    'item.get': ({ key }: { key: string }) => ({ ok: true, item: { ...DETAIL, ...item(key, 'started') } }),
+    'item.start': (input: typeof started[number]) => {
+      started.push(input)
+      return { accepted: true }
+    }
+  })
+  const first = await mount(panel, { host })
+  await first.press({ testId: 'start:API-7' })
+  assert.equal(first.find({ text: 'Confirm' })?.disabled, true)
+  await first.select(picker, 'p1')
+  await first.press({ text: 'Cancel' })
+  await first.select({ label: 'Plane project' }, 'project-WEB')
+  await first.press({ testId: 'start:WEB-1' })
+  assert.equal(first.find({ text: 'Confirm' })?.disabled, true)
+  await first.select(picker, 'p2')
+  await first.press({ text: 'Cancel' })
+  const persisted = first.persisted
+  await first.unmount()
+
+  const view = await mount(panel, { host, persisted })
+  await view.press({ testId: 'WEB-2' })
+  await view.press({ testId: 'start:WEB-2' })
+  assert.equal(view.valueOf(picker), 'p2')
+  await view.press({ text: 'Confirm' })
+  assert.equal(started.length, 1)
+  assert.equal(started[0].orcaProjectId, 'p2')
+  assert.equal(started[0].hostId, 'remote')
+  await view.press({ text: '← All items' })
+  await view.select({ label: 'Plane project' }, 'project-API')
+  await view.press({ testId: 'start:API-8' })
+  assert.equal(view.valueOf(picker), 'p1')
+  await view.select(picker, 'p2')
+  await view.press({ text: 'Cancel' })
+  await view.press({ testId: 'start:API-7' })
+  assert.equal(view.valueOf(picker), 'p2')
+  await view.post('connection.changed', { ...CONNECTED, slug: 'other' })
+  assert.equal(view.find({ text: 'Confirm' })?.disabled, true)
+  await view.post('connection.changed', { connected: false })
+  assert.deepEqual(view.persisted.plugin['plane.projectChoices'], {})
+  assert.deepEqual(view.errors, [])
+  await view.unmount()
+})
+
+test('a removed repository requires a replacement even if only one remains', async () => {
+  const first = await mount(panel, { host: connectedHost({ 'orca.projects': { projects: repos } }) })
+  await first.press({ testId: 'start:WEB-1' })
+  await first.select(picker, 'p2')
+  const persisted = first.persisted
+  await first.unmount()
+  const view = await mount(panel, { host: connectedHost(), persisted })
+  assert.equal(view.find({ text: 'Confirm' })?.disabled, true)
+  await view.select(picker, 'p1')
+  assert.equal(view.find({ text: 'Confirm' })?.disabled, false)
+  await view.unmount()
+})
+
 test('Confirmation shows the branch, named like the workspace, and Start asks for exactly that name', async () => {
   // The list row is titled `Title WEB-1`; the fresh detail says `Fix login`.
   const started: { name?: string }[] = []
