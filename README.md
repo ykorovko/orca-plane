@@ -1,3 +1,8 @@
+This [fork of Plane for Orca](https://github.com/decadance-dance/orca-plane) remembers the Git
+repository you pick in **Start work** for each Plane project. You can pick a repository and
+click **Cancel** to save the choice without starting an agent. To change it, pick another
+repository. Disconnecting clears the saved choices.
+
 <p align="center">
   <img alt="Plane for Orca, unofficial, not made or endorsed by Plane Software, Inc.: the Plane panel in Orca's sidebar, which lists the work items assigned to you by project and state, WEB-12 Fix the login redirect in progress with its agent done and WEB-9 Add a dark mode toggle in Todo with its agent needing input; Start on WEB-12 creates the Orca workspace WEB-12-fix-the-login-redirect on a branch of the same name and starts Claude Code with the ticket fenced as untrusted data; the status bar reads 12 · 2 waiting" src="docs/assets/banner.svg" width="100%">
 </p>
@@ -137,7 +142,8 @@ workspace on Plane Cloud or on a self-hosted Plane server that serves API v2.
 
 ```bash
 # Install the plugin; Orca prints the access it asks for, approve it
-orca plugin install decadance-dance/orca-plane@0.2.1
+orca plugin catalog add ykorovko/orca-plugins
+orca plugin install ykorovko.plane
 ```
 
 1. In Plane, open **Profile settings → Personal Access Tokens** and create a token **only for this
@@ -261,7 +267,7 @@ openspec validate --all            # the specs and open changes
   merged back through a pull request with a merge commit once `ci-ok` is green. Releases and
   hotfixes: [releasing](docs/workflow/releasing.md).
 - **Specs** live in OpenSpec: a behavior change goes through a change in `openspec/changes/`.
-- **Tasks** live in [GitHub Issues](https://github.com/decadance-dance/orca-plane/issues); every
+- **Tasks** live in [GitHub Issues](https://github.com/ykorovko/orca-plane/issues); every
   branch works on one.
 - Files, comments, commits and issues are in English.
 

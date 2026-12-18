@@ -123,6 +123,13 @@ export default defineCheck({
   search: { ...connected(state({})), ...persisted({ 'plane.search': 'auth' }) },
   'search-none': { ...connected(state({})), ...persisted({ 'plane.search': 'billing' }) },
   confirm: { ...connected(state({})), ...persisted({ 'plane.confirm': { key: 'WEB-12', projectId: 'project-WEB' }, 'plane.tab': 'project-WEB' }) },
+  'choose-project': {
+    requests: {
+      ...connected(state({})).requests,
+      'orca.projects': { projects: [{ id: 'p1', name: 'backend', hostId: 'local' }, { id: 'p2', name: 'web-app', hostId: 'local' }] }
+    },
+    ...persisted({ 'plane.confirm': { key: 'WEB-12', projectId: 'project-WEB' }, 'plane.tab': 'project-WEB' })
+  },
   // The prompt built from the promptTemplate setting, with the Terminal only agent chosen.
   'confirm-template': {
     ...connected(state({})),
