@@ -14,9 +14,20 @@ fi
 
 branch="upstream/$version"
 # A closed PR is a deliberate skip. Never reopen it or overwrite a branch.
-existing=$(gh pr list --base develop --head "$branch" --state all --json number --jq '.[0].number // empty')
+existing=$(gh api "repos/$GH_REPO/pulls?state=all&base=develop&head=ykorovko:$branch" --jq '.[0] // empty')
 if [[ -n $existing ]]; then
-  echo "Already proposed in #$existing."
+  number=$(jq -er .number <<< "$existing")
+  echo "Already proposed in #$number."
+  # Creation can succeed before GitHub accepts the reviewer. A past request
+  # counts even if the maintainer has since reviewed it or removed the request.
+  if jq -e '.state == "open" and .user.login == "github-actions[bot]" and
+            all(.requested_reviewers[]; .login != "ykorovko")' <<< "$existing" >/dev/null; then
+    requested=$(gh api "repos/$GH_REPO/issues/$number/events" --paginate \
+      --jq '.[] | select(.event == "review_requested" and .requested_reviewer.login == "ykorovko") | .id')
+    if [[ -z $requested ]]; then
+      gh pr edit "$number" --add-reviewer ykorovko
+    fi
+  fi
   exit 0
 fi
 
@@ -45,7 +56,7 @@ fi
 # A bot-created PR can require a second click to run pull_request workflows.
 # Dispatch the same read-only suite explicitly on the candidate commit.
 gh workflow run ci.yml --ref "$branch"
-gh pr create --base develop --head "$branch" --label enhancement \
+gh pr create --base develop --head "$branch" --label enhancement --reviewer ykorovko \
   --title "Update Plane to $version" \
   --body "Review [upstream $version](https://github.com/$upstream/releases/tag/$tag) at $release together with the saved project picker.
 
