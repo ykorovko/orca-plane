@@ -1,0 +1,26 @@
+name: Check upstream Plane releases
+on:
+  schedule:
+    - cron: '21 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency: upstream-plane
+jobs:
+  propose:
+    if: github.repository == 'ykorovko/orca-plane' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Propose the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ykorovko/orca-plane
+        run: bash .github/propose-plane.sh
